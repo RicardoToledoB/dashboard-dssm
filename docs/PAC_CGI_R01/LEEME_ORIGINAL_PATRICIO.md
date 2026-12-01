@@ -1,0 +1,40 @@
+# CGI-SSM — PAC Backend R01
+**Entrega de desarrollo para Ricardo Toledo — 27/11/2026.** Java 17, Spring Boot 3.5.16 (versión informada por backend), Spring Data JPA/Hibernate, MySQL 8.0.42, Flyway, Apache POI y Spring Security JWT. Estado: fuentes construidas, análisis sintáctico Java 17 conforme; **compilación Maven, migración y ejecución pendientes**. No es un despliegue ni una certificación funcional.
+
+## 1. Qué recibe el responsable backend
+Proyecto Maven independiente adaptable, 12 tablas (11 del maestro más auditoría), dos migraciones Flyway, entidades JPA y repositorios, importador transaccional, consultas de planes/meses/detalles/calidad/dimensiones, CSV, historial, recuperación del original, seguridad, contrato REST preliminar, colección Postman y pruebas unitarias escritas. Para la carga y las agregaciones se usa JDBC de Spring; los repositorios JPA intervienen en las consultas de existencia/versión. No se modificó Angular, ni se ejecutó contra producción.
+
+## 2. Adaptación al backend institucional
+- Incorporar fuentes al proyecto y paquetes existentes, o usar este Maven independiente en una BD de pruebas nueva. Renumerar V1/V2 de Flyway antes de incorporarlas a un historial existente. No ejecutar sobre tablas homónimas sin conciliación. No activar `baseline-on-migrate` para ocultar colisiones.
+- Confirmar las versiones de dependencias con el POM institucional. Boot 3.5.16 es la versión informada; POI 5.4.1 y springdoc 2.8.9 son selecciones propuestas y no se verificó la resolución Maven aquí. Adaptar a versiones aprobadas y parcheadas. El módulo no necesita generar tokens; se integra al emisor JWT real. Para el proyecto independiente se utiliza descubrimiento de emisor y claves públicas, validación de audiencia y permisos por scope. Si el JWT real usa otro esquema (por ejemplo firma HMAC), sustituir `SecurityConfig` por la integración institucional equivalente. No copiar secretos al repositorio.
+- Autorizaciones propuestas: `pac.read.all` permite lectura institucional completa; `pac.admin` incluye lectura y carga/descarga del original. Spring convierte estos scopes en `SCOPE_...`. No habilitar esos permisos a jefaturas de ámbito restringido; el filtro visible no es una autorización. Antes de habilitar acceso parcial debe existir una asignación autorizada por establecimiento/programa y aplicar esa restricción a todas las consultas, dimensiones, totales, fichas, calidad y exportaciones en servidor. La arquitectura R01 no implementa todavía esa asignación porque no existe contrato real compartido.
+- El catálogo de establecimientos institucional y el resto de homologaciones no se han supuesto. Las cinco tablas de apoyo están disponibles; las FK de catálogos permanecen nulas al importar (se preserva la denominación fuente). `establishment_id` se deja sin FK externa hasta homologación. El módulo tampoco vincula solicitantes con usuarios por nombre.
+- La moneda CLP y el almacenamiento decimal 20,4 para montos y 20,6 para cantidades proceden del maestro como criterio provisional. Revisar antes de publicación oficial.
+
+## 3. Compilar y ejecutar (solo pruebas)
+Requisitos: Java 17, Maven 3.9+, MySQL 8.0.42 de pruebas, JWT de prueba válido con issuer/audience y scopes. Crear por administración de BD un esquema vacío dedicado y una cuenta con privilegios acordes a migración/ejecución. No usar la BD de producción para la prueba inicial. Configurar `max_allowed_packet` suficiente para el límite de carga (20 MiB), por ejemplo 64 MiB, según estándar backend. Se recomienda separar la cuenta de migración de la cuenta de aplicación en integración definitiva.
+
+```bash
+mvn clean verify
+export PAC_DB_URL='jdbc:mysql://localhost:3306/pac_pruebas?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&rewriteBatchedStatements=true'
+export PAC_DB_USER='usuario_pruebas'
+# PAC_DB_PASSWORD: suministrar desde entorno seguro, sin registrar en archivos.
+export PAC_JWT_ISSUER='https://emisor-institucional-de-pruebas'
+export PAC_JWT_AUDIENCE='audiencia-de-pruebas'
+# Exportar PAC_DB_PASSWORD por mecanismo seguro.
+mvn spring-boot:run
+```
+Los valores son marcadores de ejemplo y no son URLs institucionales verificadas. `ddl-auto: validate` (Flyway administra DDL); no usar update/create-drop. Swagger generado: `/v3/api-docs`, protegido por autenticación. `/swagger-ui/index.html` también protegido; la visualización puede requerir proxy o sesión de documentación autorizada, ya que esta aplicación usa Bearer JWT y no login web. La colección Postman no requiere interfaz Swagger.
+
+## 4. Importación y versionamiento
+Enviar el original `PAC Actualizado.xlsx` como `multipart/form-data`, campo `file`. El archivo **no se incluye** para no duplicar datos internos de solicitantes; utilizar el archivo ya disponible en Administración General y comprobar la huella en `docs/referencia-excel.json`. No usa la hoja TD, Hoja2 ni TIC ACTUALIZADA como líneas. Acepta hojas con nombre anual 20xx, comprueba encabezados A:AN exactos, limita archivo a 20 MiB y 100.000 filas anuales acumuladas. Procesa solo filas posteriores al encabezado con A y F informadas; registra casos incompletos cuando corresponde. No recalcula fórmulas, usa los valores caché y conserva el XLSX exacto (incluye fórmulas y celdas excluidas) junto al SHA-256. Los errores Excel y valores no numéricos no se convierten en cero al persistir; para cifras con escala mayor se aplica redondeo HALF_UP y se registra una observación cuando supera la tolerancia técnica 1e-9. La agregación suma valores disponibles y expone faltantes, no acredita conciliación.
+
+Se crea una importación y una versión nueva por año en una sola transacción; la misma huella se rechaza con 409, y las restricciones únicas evitan dos versiones iguales. Una carrera entre importaciones puede devolver 409 y requerir repetir la carga; no pierde una versión anterior. La reversión transaccional incluye archivo, líneas, meses y auditoría. Se registra actor JWT, fecha, acción y huella de las importaciones exitosas. Los intentos fallidos deben quedar en el sistema de auditoría/observabilidad institucional; no se implementa un registro persistente de fallos separado. No hay eliminación, edición ni publicación de versiones en R01. Todas quedan `IMPORTADO_PENDIENTE`, incluso si no hay observaciones, hasta conciliación y autorización. Las lecturas requieren un plan explícito; la comparación exige una sola versión por año.
+
+Las celdas AP3/AP4/AP6 y sus etiquetas AQ se almacenan por separado. No se suman a los meses ni se prorratean al aplicar filtros. No se presentan ejecución, saldo disponible, ahorro ni cumplimiento real de compras; no hay fuente de ejecución.
+
+## 5. Pruebas de aceptación
+Importar el archivo original en BD aislada, usar `postman/CGI-SSM-PAC-R01.postman_collection.json`, configurar `baseUrl` y `token` (variable privada), elegir el archivo manualmente en las dos solicitudes POST. No ejecutar el Runner completo sin revisar las solicitudes y tokens. Primero 401 sin token; luego 403 con token sin scope; luego usar administrador para importación y comprobar 201, repetir mismo archivo y comprobar 409. El script de la primera importación asigna los IDs reales de 2026/2027. Cambiar a token lector para verificar lecturas y rechazo de importación. Comparar los cinco años con `docs/referencia-excel.json`, comprobar 12 meses por línea, historial, exportación, paginación, ficha, filtros y acceso denegado. Probar archivo inválido y rollback en BD de pruebas; validar importaciones concurrentes y rendimiento con carga real. Verificar SHA-256 del original descargado. Las pruebas unitarias incluidas están escritas pero no ejecutadas aquí.
+
+## 6. Paso posterior
+Backend adapta y compila; despliega en entorno de pruebas y entrega Swagger real. Administración General verifica en Postman. Solo entonces se integra PAC 360° contra las rutas efectivas; mantener cabecera, lateral, menú, portada y diseño interior aprobado. Retirar el JSON público de datos locales cuando se confirme la integración autenticada y sin pérdida funcional. No se solicita intervenir RRFF, Acreditación u otros módulos.

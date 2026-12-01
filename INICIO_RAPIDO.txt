@@ -1,0 +1,13 @@
+RRFF-SSM — Ubuntu Java 17
+
+1) Descomprimir en /home/ricardo/ (NO en /var/www/html)
+2) cd /home/ricardo/rrff-ssm-backend
+3) mvn clean verify
+4) mvn spring-boot:run
+
+Swagger: http://127.0.0.1:8097/swagger-ui/index.html
+Health: http://127.0.0.1:8097/actuator/health
+
+Credenciales iniciales: ACCESO_INICIAL.txt (mantener privado).
+
+NO PUBLICAR EL ZIP NI LA CONFIGURACION EN GITHUB.

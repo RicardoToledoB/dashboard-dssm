@@ -1,0 +1,20 @@
+target/
+.idea/
+.vscode/
+*.iml
+*.log
+.env
+application-local.properties
+
+# Credenciales privadas agregadas para pruebas (NO publicar)
+src/main/resources/application.properties
+ACCESO_INICIAL.txt
+
+# Contiene credencial MySQL del servidor: nunca versionar
+scripts/01_CREAR_BD_Y_USUARIO.sql
+
+# Nunca versionar datos originales PAC ni información financiera real
+PAC Actualizado*.xlsx
+*.key
+*.pem
+.env.*
