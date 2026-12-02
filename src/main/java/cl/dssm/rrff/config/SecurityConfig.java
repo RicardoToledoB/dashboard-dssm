@@ -53,12 +53,13 @@ public class SecurityConfig {
         converter.setJwtGrantedAuthoritiesConverter(roles);
         return converter;
     }
-    @Bean SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationConverter converter) throws Exception {
+    @Bean SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationConverter converter, CorsConfigurationSource corsSource) throws Exception {
         return http
-          .csrf(AbstractHttpConfigurer::disable).cors(Customizer.withDefaults())
+          .csrf(AbstractHttpConfigurer::disable).cors(cors -> cors.configurationSource(corsSource))
           .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
           .httpBasic(AbstractHttpConfigurer::disable).formLogin(AbstractHttpConfigurer::disable)
           .authorizeHttpRequests(auth -> auth
+             .requestMatchers(HttpMethod.OPTIONS,"/**").permitAll()
              .requestMatchers(HttpMethod.POST,"/api/v1/auth/login").permitAll()
              .requestMatchers(HttpMethod.GET,"/actuator/health").permitAll()
              // Swagger y la especificacion R05 solo exponen documentacion; los endpoints de negocio conservan JWT.
@@ -69,7 +70,7 @@ public class SecurityConfig {
     }
     @Bean CorsConfigurationSource corsSource(@Value("${app.cors.allowed-origin}") String allowedOrigin){
         CorsConfiguration conf = new CorsConfiguration();
-        conf.setAllowedOrigins(List.of(allowedOrigin));
+        conf.setAllowedOrigins(List.of(allowedOrigin.split(",")));
         conf.setAllowedMethods(List.of("GET","POST","PUT","PATCH","OPTIONS"));
         conf.setAllowedHeaders(List.of("Authorization","Content-Type","If-Match"));
         conf.setMaxAge(3600L);
